@@ -58,3 +58,63 @@ test("extreme settings still yield 12 distinct words without recycling votes or 
         }
       }
 });
+
+import {
+  consonants,
+  vowels,
+  marks,
+  consonantGroups,
+} from "../src/inventory.ts";
+test("all IPA inventory tokens occur in generated syllables", () => {
+  const rng = seeded();
+  const foundC = new Set(),
+    foundV = new Set();
+  for (let n = 0; n < 150; n++) {
+    for (const word of generate({}, { ...defaults, marks: [] }, [], rng)) {
+      for (const s of word.slice(1).split(".")) {
+        const [a, v, b] = s.split("|");
+        if (a) foundC.add(a);
+        foundV.add(v);
+        if (b) foundC.add(b);
+      }
+    }
+  }
+  assert.equal(consonants.length, 94);
+  assert.equal(vowels.length, 28);
+  assert.deepEqual(foundC, new Set(consonants));
+  assert.deepEqual(foundV, new Set(vowels));
+});
+test("constraining sounds persists across generations including likes", () => {
+  const tuning = {
+    ...defaults,
+    consonants: consonantGroups.Clicks,
+    vowels: ["ɯ", "ɨ"],
+    marks: [],
+  };
+  const rng = seeded();
+  const batch = generate({}, tuning, [], rng);
+  for (const word of generate({ [batch[0]]: 1 }, tuning, batch, rng)) {
+    assert.match(ipa(word), /^[/ǃǀǂǁʘɯɨ.ˌˈ]+$/u);
+  }
+  assert.throws(() => generate({}, { ...tuning, vowels: [] }, []));
+});
+test("diacritics, ejectives, IPA y, taps and trills have separate identities", () => {
+  assert.equal(ipa("@kʼ|y|.ɾ|ɛ̃|n˧˥"), "/ˈkʼy.ɾɛ̃n˧˥/");
+  assert.equal(ipa("@r|i|.t͡ɕ|øː|"), "/ˈri.t͡ɕøː/");
+  const score = learn({ "@ɾ|y|.t͡ɕ|øː|": 1, "@r|i|.kʼ|ə|": -1 });
+  assert.ok(score("startɾ") > score("startr"));
+  assert.ok(score("startt͡ɕ") > score("startkʼ"));
+  assert.ok(score("vowely") > score("voweli"));
+  assert.equal(ipa("ya.ri"), "/ˈja.ɾi/");
+});
+test("with marks enabled each modifier can be generated", () => {
+  const rng = seeded(),
+    seen = new Set<string>();
+  for (let i = 0; i < 800; i++) {
+    const output = generate({}, { ...defaults, marks }, [], rng)
+      .map(ipa)
+      .join(" ");
+    for (const m of marks) if (output.includes(m)) seen.add(m);
+  }
+  assert.deepEqual(seen, new Set(marks));
+});

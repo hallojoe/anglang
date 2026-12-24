@@ -1,94 +1,118 @@
-// A word is stored with its syllable boundaries so spelling, stress and
-// preference updates agree even for adjacent vowels and multi-letter sounds.
+import {
+  consonants,
+  vowels,
+  resonants,
+  defaultMarks,
+  markGroups,
+  compatible,
+  romanize,
+  accents,
+} from "./inventory.ts";
 export type Word = string;
 export type Rating = 1 | -1;
 export type Votes = Record<Word, Rating>;
-export type Tuning = { softness: number; length: number; variety: number };
+export type Tuning = {
+  softness: number;
+  length: number;
+  variety: number;
+  consonants?: string[];
+  vowels?: string[];
+  marks?: string[];
+};
 export const defaults: Tuning = { softness: 55, length: 48, variety: 45 };
 export const initial = [
-  "ae.lo.ra",
-  "kae.lin",
-  "so.va",
-  "thra.nor",
-  "mi.ren",
-  "o.ru.na",
-  "vel.is",
-  "zae.ri",
-  "lu.ma",
-  "dra.ven",
-  "i.sa.ri",
-  "nae.lor",
+  "@ɬ|ø|.ɾ|a|",
+  "@ǃ|a|.m|ɪ|",
+  "@q|ɑ|.ʁ|ɨ|.n|a|",
+  "@ɲ|ɛ̃|.s|u|",
+  "@t͡ɕ|y|.l|ɔ|",
+  "@ɓ|ɐ|.ɳ|ɯ|",
+  "@kʼ|i|.ʎ|a|",
+  "@ʂ|ə|.ŋ|ɑː|",
+  "@ɣ|ɤ|.n|ɒ|",
+  "@ʈ|ɜː|ɳ",
+  "@ʕ|a|.ɾ|u|.m|ɐ|",
+  "@ɥ|œ|.t|ɛ|n˧˥",
 ];
-export const spell = (word: Word) => word.replaceAll(".", "");
-export const display = (word: Word) =>
-  spell(word)[0].toUpperCase() + spell(word).slice(1);
-const sounds: Record<string, string> = {
+// New keys encode @onset|nucleus|coda+tone for each syllable. Keep exact
+// token boundaries even with combining marks, affricates and diphthongs.
+const legacySounds: Record<string, string> = {
   ae: "ai̯",
   th: "θ",
   sh: "ʃ",
   r: "ɾ",
   y: "j",
+  g: "ɡ",
 };
-const tokens = (s: string) => s.match(/ae|th|sh|./g) ?? [];
-export function ipa(word: Word) {
-  const parts = word.split(".");
-  return (
-    "/" +
-    parts
-      .map(
-        (s, i) =>
-          (i === parts.length - 2 ? "ˈ" : i ? "." : "") +
-          tokens(s)
-            .map((t) => sounds[t] ?? t)
-            .join(""),
-      )
-      .join("") +
-    "/"
-  );
+function legacy(s: string) {
+  return (s.match(/ae|th|sh|./g) ?? [])
+    .map((t) => legacySounds[t] ?? t)
+    .join("");
 }
-
-const vowels = ["a", "e", "i", "o", "u", "ae"];
-const soft = ["l", "n", "m", "r", "s", "v", "y"];
-const firm = [
-  "k",
-  "t",
-  "d",
-  "g",
-  "z",
-  "sh",
-  "th",
-  "b",
-  "p",
-  "dr",
-  "tr",
-  "kr",
-  "thr",
-];
-const ends = ["n", "s", "r", "l", "m", "k", "t"];
-const empty = [""];
-function features(s: string) {
-  const v = s.match(/ae|[aeiou]/)!;
-  const [start, end] = [s.slice(0, v.index), s.slice(v.index! + v[0].length)];
-  return [start, v[0], end];
+function parts(word: Word) {
+  if (word.startsWith("@"))
+    return word
+      .slice(1)
+      .split(".")
+      .map((s) => s.split("|"));
+  return word.split(".").map((s) => {
+    const [, a, v, b] = s.match(/^(.*?)(ae|[aeiou])(.*)$/)!;
+    return [legacy(a), legacy(v), legacy(b)];
+  });
 }
-
+export function transcribe(word: Word) {
+  const syllables = parts(word);
+  return syllables
+    .map(
+      (s, i) =>
+        (i === syllables.length - 2
+          ? "ˈ"
+          : i
+            ? "."
+            : syllables.length >= 4
+              ? "ˌ"
+              : "") + s.join(""),
+    )
+    .join("");
+}
+export const ipa = (word: Word) => "/" + transcribe(word) + "/";
+export const spell = (word: Word) =>
+  word.startsWith("@") ? romanize(transcribe(word)) : word.replaceAll(".", "");
+export function display(word: Word) {
+  const s = spell(word);
+  return s[0].toUpperCase() + s.slice(1);
+}
+const core = (s: string) => s.replace(/[ꜛꜜ˥˦˧˨˩]/g, "");
+function baseConsonant(s: string) {
+  const c = core(s);
+  return consonants.includes(c) ? c : (c[0] ?? "");
+}
 export function learn(votes: Votes) {
   const weights = new Map<string, number>();
   for (const [word, vote] of Object.entries(votes)) {
-    const parts = word.split(".");
-    const keys = new Set(["length" + parts.length]);
-    for (const s of parts) {
-      const [a, v, b] = features(s);
+    const syllables = parts(word);
+    const keys = new Set(["length" + syllables.length]);
+    for (const [onset, nucleus, coda] of syllables) {
+      const a = baseConsonant(onset),
+        v = nucleus[0],
+        b = baseConsonant(coda);
       keys.add("start" + a);
       keys.add("vowel" + v);
       keys.add("end" + b);
       keys.add("pair" + a + v);
       if (b) keys.add("closed");
+      for (const m of [
+        core(onset).slice(a.length),
+        nucleus.slice(1),
+        core(coda).slice(b.length),
+        coda.slice(core(coda).length),
+      ])
+        if (m) keys.add("mark" + m);
     }
-    for (const key of keys) weights.set(key, (weights.get(key) ?? 0) + vote);
+    for (const k of keys) weights.set(k, (weights.get(k) ?? 0) + vote);
   }
   return (key: string) =>
-    Math.exp(Math.tanh((weights.get(key) ?? 0) / 3) * 1.65);
+    Math.exp(Math.tanh((weights.get(key) ?? 0) / 3) * 2.1);
 }
 
 export function generate(
@@ -97,61 +121,108 @@ export function generate(
   avoid: Word[],
   random = Math.random,
 ): Word[] {
+  const cs = tuning.consonants ?? consonants,
+    vs = tuning.vowels ?? vowels,
+    ms = tuning.marks ?? defaultMarks;
+  if (!cs.length || !vs.length)
+    throw Error("Choose at least one consonant and one vowel.");
   const affinity = learn(votes);
-  function pick<T>(options: T[], weight: (value: T) => number) {
-    const values = options.map(weight);
-    let target = random() * values.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < options.length; i++)
-      if ((target -= values[i]) < 0) return options[i];
-    return options[options.length - 1];
+  const prefer = (k: string) => affinity(k) ** (1.7 - tuning.variety / 65);
+  function pick<T>(items: T[], weight: (item: T) => number = () => 1) {
+    const weights = items.map(weight);
+    let r = random() * weights.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < items.length; i++)
+      if ((r -= weights[i]) < 0) return items[i];
+    return items[items.length - 1];
   }
-  const prefer = (key: string) => affinity(key) ** (1.7 - tuning.variety / 65);
+  const active = (options: string[]) => options.filter((m) => ms.includes(m));
+  const vm = active(markGroups.Vowels),
+    cm = active(markGroups.Consonants);
+  const tones = active(markGroups["Tone letters"]),
+    steps = active(markGroups["Pitch steps"]),
+    acc = active(accents);
+  const syllabics = cs.filter((c) => "mnlɹrɲŋɳɭ".includes(c));
+  const ends = cs.filter((c) => c.length === 1 && !"ʘǀǃǂǁɓɗʄɠʛʜʢʡ".includes(c));
+  const mark = (options: string[]) =>
+    options.length ? pick(options, (m) => prefer("mark" + m)) : "";
+  function modify(c: string, final = false) {
+    if (!c || random() > 0.18) return c;
+    const m = mark(
+      cm.filter((m) => compatible(c, m) && (final || !"ⁿˡ̚".includes(m))),
+    );
+    return c + (m === "̥" && "ɲŋɳɱɽɻɭɥj".includes(c) ? "̊" : m);
+  }
+  const onsetWeight = (c: string) =>
+    (resonants.includes(c)
+      ? 0.35 + tuning.softness / 37
+      : 1.55 - tuning.softness / 75) * prefer("start" + c);
   const seen = new Set([...Object.keys(votes), ...avoid].map(spell));
+  const identities = new Set([...Object.keys(votes), ...avoid].map(transcribe));
   const batch: Word[] = [];
-  for (let tries = 0; tries < 2000 && batch.length < 12; tries++) {
+  for (let tries = 0; tries < 1200 && batch.length < 12; tries++) {
     const count = pick(
-      [1, 2, 3],
+      [1, 2, 3, 4],
       (n) =>
         Math.exp(-1.6 * (n - 1.25 - tuning.length * 0.019) ** 2) *
         prefer("length" + n),
     );
-    const syllables: string[] = [];
+    const syllables = [];
     for (let i = 0; i < count; i++) {
-      const onset = pick([...soft, ...firm, ...empty], (a) => {
-        const base = !a
-          ? i
-            ? 0.35
-            : 2.5
-          : soft.includes(a)
-            ? 0.3 + tuning.softness / 26
-            : (1.15 - tuning.softness / 92) * (a.endsWith("r") ? 0.5 : 1);
-        return base * prefer("start" + a);
-      });
-      const vowel = pick(
-        vowels,
-        (v) => prefer("vowel" + v) * prefer("pair" + onset + v) ** 0.6,
+      const a = random() < (i ? 0.035 : 0.14) ? "" : pick(cs, onsetWeight);
+      const v = pick(
+        vs,
+        (v) => prefer("vowel" + v) * prefer("pair" + a + v) ** 0.6,
       );
-      const end = pick([...empty, ...ends], (b) =>
-        b
-          ? prefer("closed") ** 0.5 *
-            prefer("end" + b) *
-            (soft.includes(b) ? 1 : 0.5)
-          : (i === count - 1 ? 6 : 23) * prefer("end") ** 0.3,
+      let nucleus = v;
+      let tone = "";
+      const syllabic =
+        ms.includes("̩") && syllabics.length && a && i > 0 && random() < 0.1;
+      if (syllabic) nucleus = pick(syllabics) + "̩";
+      else if (random() < 0.24) nucleus += mark(vm);
+      else if (ms.includes("̯") && vs.length > 1 && random() < 0.08)
+        nucleus += pick(vs.filter((x) => x !== v)) + "̯";
+      if (random() < 0.22) {
+        if (acc.length && nucleus === v && (!tones.length || random() < 0.5))
+          nucleus += mark(acc);
+        else tone = mark(tones);
+      }
+      const step =
+        i && (tone || acc.includes(nucleus.slice(1))) && random() < 0.25
+          ? mark(steps)
+          : "";
+      const b =
+        ends.length && !syllabic
+          ? pick(["", ...ends], (b) =>
+              b
+                ? prefer("closed") ** 0.5 *
+                  prefer("end" + b) *
+                  (resonants.includes(b) ? 1 : 0.4)
+                : ends.length *
+                  (i === count - 1 ? 1.6 : 6) *
+                  prefer("end") ** 0.3,
+            )
+          : "";
+      syllables.push(
+        [step + modify(a), nucleus, modify(b, true) + tone].join("|"),
       );
-      syllables.push(onset + vowel + end);
     }
-    const word = syllables.join(".");
+    const word = "@" + syllables.join(".");
+    const text = spell(word),
+      id = transcribe(word);
     if (
-      spell(word).length > 10 ||
-      spell(word).length < 3 ||
-      seen.has(spell(word)) ||
-      /(.)\1/.test(spell(word))
+      text.length > 11 ||
+      text.length < 2 ||
+      identities.has(id) ||
+      (seen.has(text) && tries < 150)
     )
       continue;
     batch.push(word);
-    seen.add(spell(word));
+    seen.add(text);
+    identities.add(id);
   }
   if (batch.length < 12)
-    throw Error("Could not generate enough words. Try more variety.");
+    throw Error(
+      "Too few combinations. Add more vowels or consonants, or increase word length.",
+    );
   return batch;
 }

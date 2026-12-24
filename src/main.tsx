@@ -17,7 +17,7 @@ import {
   ArrowRight,
   Network,
   WandSparkles,
-  RotateCcw,
+  Languages,
   Pencil,
 } from "lucide-react";
 import {
@@ -26,11 +26,13 @@ import {
   generate,
   display,
   ipa,
+  transcribe,
   spell,
   type Votes,
   type Tuning,
   type Word,
 } from "./engine";
+import { SoundPicker } from "./SoundPicker";
 import { Landscape } from "./Landscape";
 import "@fontsource/dm-serif-display/latin-400.css";
 import "./style.css";
@@ -62,6 +64,8 @@ interface Language {
   meanings: Record<Word, string>;
   order: string;
   plural: string;
+  boundary?: string;
+  intonation?: string;
 }
 function fresh(name: string): Language {
   return {
@@ -80,7 +84,19 @@ const key = "anglang.studio.v1";
 function load(): Studio {
   try {
     const saved = localStorage.getItem(key);
-    if (saved) return JSON.parse(saved);
+    if (saved) {
+      const studio: Studio = JSON.parse(saved);
+      for (const l of studio.languages) {
+        if (
+          l.generation === 1 &&
+          l.words[0] === "ae.lo.ra" &&
+          !Object.keys(l.votes).length &&
+          !Object.keys(l.meanings).length
+        )
+          l.words = initial;
+      }
+      return studio;
+    }
   } catch {}
   return { active: 0, languages: [fresh("Elarin")] };
 }
@@ -127,7 +143,7 @@ function App() {
   const [error, warn] = useState("");
   const [query, search] = useState("");
   const [edit, select] = useState("");
-  const [draft, tune] = useState(defaults);
+  const [phonetic, setPhonetic] = useState(true);
   const { active, languages } = studio;
   const lang = languages[active];
   const { words, votes, name, meanings, generation, tuning } = lang;
@@ -178,8 +194,10 @@ function App() {
         tuning: settings,
         generation: generation + 1,
       });
+      warn("");
       close();
     } catch (e) {
+      if (modal === "tune") return (e as Error).message;
       warn((e as Error).message);
     }
   }
@@ -207,9 +225,18 @@ function App() {
     </button>
   );
   const results = liked.filter((w) =>
-    (spell(w) + " " + (meanings[w] ?? ""))
+    (
+      spell(w) +
+      " " +
+      ipa(w) +
+      " " +
+      transcribe(w).replace(/[ˌˈ.]/g, "") +
+      " " +
+      (meanings[w] ?? "")
+    )
+      .normalize("NFD")
       .toLowerCase()
-      .includes(query.trim().toLowerCase()),
+      .includes(query.trim().normalize("NFD").toLowerCase()),
   );
   return (
     <>
@@ -285,8 +312,16 @@ function App() {
               </div>
               <div className="actions">
                 <button
+                  className="mode"
+                  title="Switch between IPA and approximate spelling"
+                  aria-pressed={phonetic}
+                  onClick={() => setPhonetic(!phonetic)}
+                >
+                  <Languages />
+                  {phonetic ? "IPA" : "Latin"}
+                </button>
+                <button
                   onClick={() => {
-                    tune(tuning);
                     open("tune");
                   }}
                 >
@@ -305,7 +340,7 @@ function App() {
               key={generation}
             >
               {words.map((w) => {
-                const word = display(w);
+                const word = phonetic ? ipa(w) : display(w);
                 return (
                   <article
                     key={w}
@@ -323,8 +358,32 @@ function App() {
                       <X />
                     </button>
                     <div>
-                      <h3 className={word.length > 7 ? "long" : ""}>{word}</h3>
-                      <span className="ipa">{ipa(w)}</span>
+                      <h3
+                        className={
+                          phonetic ? "phonetic" : word.length > 7 ? "long" : ""
+                        }
+                        style={
+                          phonetic
+                            ? {
+                                fontSize:
+                                  "min(32px, " +
+                                  Math.min(
+                                    21,
+                                    155 / word.replace(/\p{M}/gu, "").length,
+                                  ) +
+                                  "cqw)",
+                              }
+                            : undefined
+                        }
+                      >
+                        {word}
+                      </h3>
+                      <span
+                        className={phonetic ? "ipa" : "ipa transcription"}
+                        title={phonetic ? "Approximate spelling" : "IPA"}
+                      >
+                        {phonetic ? display(w) : ipa(w)}
+                      </span>
                     </div>
                     <button
                       className="like"
@@ -366,8 +425,8 @@ function App() {
               <label className="search">
                 <Search />
                 <input
-                  placeholder="Search words or meanings"
-                  aria-label="Search words or meanings"
+                  placeholder="Search words, IPA or meanings"
+                  aria-label="Search words, IPA or meanings"
                   value={query}
                   onChange={(e) => search(e.target.value)}
                 />
@@ -388,8 +447,12 @@ function App() {
                 {results.map((w) => (
                   <div key={w} className="entry">
                     <div>
-                      <h3>{display(w)}</h3>
-                      <span className="ipa">{ipa(w)}</span>
+                      <h3 className={phonetic ? "phonetic" : ""}>
+                        {phonetic ? ipa(w) : display(w)}
+                      </h3>
+                      <span className={phonetic ? "ipa" : "ipa transcription"}>
+                        {phonetic ? display(w) : ipa(w)}
+                      </span>
                     </div>
                     <button className="bare edit" onClick={() => editWord(w)}>
                       {meanings[w] || "Add meaning"}
@@ -419,43 +482,7 @@ function App() {
       </main>
       {modal === "tune" && (
         <Dialog title="Tune sounds" close={close}>
-          <p>
-            Adjust the next generation. Your liked words stay in the lexicon.
-          </p>
-          {(
-            [
-              ["softness", "Crisp", "Soft"],
-              ["length", "Short", "Long"],
-              ["variety", "Familiar", "Adventurous"],
-            ] as const
-          ).map(([field, left, right]) => (
-            <label key={field} className="slider">
-              <span className="line">
-                {left}
-                <span>{right}</span>
-              </span>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                aria-label={field}
-                value={draft[field]}
-                onChange={(e) =>
-                  tune({ ...draft, [field]: Number(e.target.value) })
-                }
-              />
-            </label>
-          ))}
-          <div className="line">
-            <button className="bare" onClick={() => tune(defaults)}>
-              <RotateCcw />
-              Reset
-            </button>
-            <button className="primary" onClick={() => advance(draft)}>
-              <Sparkles />
-              Next generation
-            </button>
-          </div>
+          <SoundPicker settings={tuning} advance={advance} />
         </Dialog>
       )}
       {modal === "languages" && (
@@ -588,6 +615,7 @@ function Grammar({
   liked: Word[];
 }) {
   const { order, plural, meanings } = lang;
+  const { boundary = " ", intonation = "" } = lang;
   const nouns = liked.filter((w) => meanings[w]);
   const subject = nouns[0] ?? "mi.ra",
     object = nouns[1] ?? "so.la";
@@ -608,6 +636,14 @@ function Grammar({
       .map((k) => parts[k])
       .join(" · ");
   };
+  const noun = transcribe(subject);
+  const ipaParts: Record<string, string> = {
+    S: [noun + "in", "na" + noun, noun + " " + noun, noun][
+      pluralOptions.indexOf(plural)
+    ],
+    V: "ˈta.la",
+    O: transcribe(object),
+  };
   return (
     <section className="page">
       <div className="line">
@@ -624,11 +660,44 @@ function Grammar({
         <div>
           <small>YOUR SENTENCE · PLURAL SUBJECT</small>
           <h3>{line(order, inflect(plural))}</h3>
+          <div className="phrase phonetic">
+            /{intonation}
+            {order
+              .split("")
+              .map((k) => ipaParts[k])
+              .join(boundary)}
+            /
+          </div>
           <span>
             {meanings[subject] || "child"} (plural) · see ·{" "}
             {meanings[object] || "sun"}
           </span>
         </div>
+      </div>
+      <div className="phrasing">
+        <label>
+          Word boundaries{" "}
+          <select
+            value={boundary}
+            onChange={(e) => change({ boundary: e.target.value })}
+          >
+            <option value=" ">Spaces</option>
+            <option value="‿">‿ Linked</option>
+            <option value=" | ">| Minor break</option>
+            <option value=" ‖ ">‖ Major break</option>
+          </select>
+        </label>
+        <label>
+          Intonation{" "}
+          <select
+            value={intonation}
+            onChange={(e) => change({ intonation: e.target.value })}
+          >
+            <option value="">Unmarked</option>
+            <option value="↗">↗ Global rise</option>
+            <option value="↘">↘ Global fall</option>
+          </select>
+        </label>
       </div>
       <h2>Which word order sounds best?</h2>
       <div className="options">

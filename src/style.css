@@ -764,3 +764,189 @@ form input {
     padding: 20px;
   }
 }
+@font-face {
+  font-family: Doulos;
+  src: url("@fontsource/doulos-sil/files/doulos-sil-latin-400-normal.woff2")
+    format("woff2");
+  font-display: swap;
+}
+.phonetic,
+.ipa.transcription,
+.symbols span,
+select {
+  font-family: Doulos, serif;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+.phonetic {
+  line-height: 1.55;
+}
+.ipa {
+  font-family: "DM Sans", Doulos, serif;
+  line-height: 1.4;
+  margin-top: 3px;
+}
+.phrase {
+  font-size: 23px;
+  margin-bottom: 8px;
+  color: #56449d;
+}
+.phrasing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 14px;
+}
+.phrasing select {
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 5px;
+  font-size: 16px;
+}
+.mode[aria-pressed="true"],
+.symbols button[aria-pressed="true"],
+.switches button[aria-pressed="true"] {
+  background: #eeeaff;
+  color: #563ac7;
+  border-color: #c4b8ff;
+}
+.entry > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.entry .edit {
+  max-width: 48%;
+}
+dialog:has(.picker) {
+  width: min(94vw, 600px);
+  max-height: 95dvh;
+}
+dialog h2 {
+  font-family: "DM Sans", Doulos, sans-serif;
+  font-weight: 650;
+}
+.pickerBody {
+  max-height: min(480px, 54dvh);
+  overflow-y: auto;
+  padding: 2px 6px;
+}
+.picker .bare {
+  color: var(--purple);
+}
+.picker p {
+  font-size: 14px;
+}
+.picker [role="alert"] {
+  color: #a12941;
+}
+.pickerFoot {
+  margin-top: 16px;
+}
+.switches,
+.symbols {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.switches {
+  margin: 16px 0 8px;
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+}
+.switches button {
+  min-height: 38px;
+  padding: 0 6px;
+}
+.symbols button {
+  min-width: 44px;
+  min-height: 43px;
+  padding: 4px 10px;
+  font-weight: 400;
+  border-radius: 10px;
+}
+.symbols span {
+  font-size: 22px;
+  line-height: 1.5;
+}
+.symbols small {
+  font-weight: 550;
+}
+.picker h4 {
+  margin: 14px 0;
+  font-size: 14px;
+}
+.pickerBody .line > div {
+  flex: none;
+}
+.pickerBody .line > div button {
+  font-size: 13px;
+}
+.summary {
+  margin: 14px 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--purple);
+  font-weight: 600;
+  font-size: 14px;
+}
+@media (max-width: 850px) {
+  .actions button,
+  .actions .primary {
+    padding: 0 8px;
+    gap: 5px;
+  }
+  .actions .mode svg {
+    display: none;
+  }
+}
+@media (max-width: 490px) {
+  .actions {
+    gap: 5px;
+  }
+  .actions button,
+  .actions .primary {
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .actions svg {
+    width: 15px;
+  }
+  .switches {
+    gap: 3px;
+  }
+  .switches button {
+    font-size: 12px;
+    padding: 0 3px;
+  }
+  .pickerBody {
+    padding: 0;
+  }
+  .pickerBody strong,
+  .summary {
+    font-size: 12px;
+  }
+  .pickerFoot button {
+    font-size: 13px;
+    padding: 0 7px;
+  }
+  .pickerBody .line > div button {
+    padding: 0 4px;
+  }
+  .pickerBody h4 {
+    font-size: 13px;
+  }
+}
+@media (max-width: 360px) {
+  .actions svg {
+    display: none;
+  }
+  .switches button {
+    font-size: 11px;
+  }
+}
+
+.ipa.transcription {
+  overflow-wrap: anywhere;
+}
